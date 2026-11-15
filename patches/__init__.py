@@ -37,6 +37,13 @@ COMPONENTS = (
         "adapters/sparse_attention.py",
     ),
     Component(
+        "h3_te_int8_cr_adapter",
+        "h3_te_int8_cr",
+        "adapter",
+        "ComfyUI-OmniXPU",
+        "adapters/h3_text_encoder.py",
+    ),
+    Component(
         "attention_adapter",
         "attention",
         "adapter",
@@ -63,6 +70,13 @@ COMPONENTS = (
         "adapter",
         "ComfyUI-OmniXPU",
         "adapters/norm.py",
+    ),
+    Component(
+        "qwen35_gdn_precision",
+        "qwen35_gdn_prefill_fp32_fix",
+        "compatibility_patch",
+        "ComfyUI-OmniXPU",
+        "adapters/qwen35_gdn.py",
     ),
     Component(
         "h3_rms_modulation_adapter",
