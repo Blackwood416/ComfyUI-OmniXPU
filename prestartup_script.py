@@ -37,6 +37,34 @@ def _ensure_windows_ur_loader_alias() -> None:
 _ensure_windows_ur_loader_alias()
 
 
+def _ensure_windows_immediate_commandlists() -> None:
+    """Default to Level Zero immediate command lists on Windows XPU.
+
+    With Intel oneAPI 2026.2 + UR Level Zero v1 regular (batched) command lists,
+    mid-streaming torch.xpu.empty_cache() / VBAR retirement under DynamicVRAM
+    triggers access violations inside ze_intel_gpu64.dll during
+    zeCommandQueueExecuteCommandLists. Must run before torch is imported.
+    Explicit user values (UR_L0_USE_IMMEDIATE_COMMANDLISTS or
+    SYCL_UR_USE_LEVEL_ZERO_V2=1) are respected.
+    """
+    if sys.platform != "win32":
+        return
+    if os.environ.get(_MASTER_ENV_NAME, "1") == "0":
+        return
+    if "UR_L0_USE_IMMEDIATE_COMMANDLISTS" in os.environ:
+        return
+    if os.environ.get("SYCL_UR_USE_LEVEL_ZERO_V2") == "1":
+        return
+    os.environ["UR_L0_USE_IMMEDIATE_COMMANDLISTS"] = "1"
+    _LOG.info(
+        "[OmniXPU] Defaulted UR_L0_USE_IMMEDIATE_COMMANDLISTS=1 for Windows XPU stability "
+        "(set explicitly to override)"
+    )
+
+
+_ensure_windows_immediate_commandlists()
+
+
 def _fail(message: str) -> NoReturn:
     raise SystemExit(f"[OmniXPU] {_ENV_NAME}: {message}")
 

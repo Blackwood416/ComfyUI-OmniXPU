@@ -25,20 +25,35 @@ def _patch_rot_pos_emb():
     targets = []
     try:
         import comfy.text_encoders.qwen3vl as qwen3vl
-        if hasattr(qwen3vl, "Qwen3VLVisionModel"):
-            targets.append(qwen3vl.Qwen3VLVisionModel)
+        cls = getattr(qwen3vl, "Qwen3VLVisionModel", None)
+        if cls is not None:
+            targets.append(cls)
+        else:
+            log.warning(
+                "[OmniXPU] Qwen3-VL vision model class not found in "
+                "comfy.text_encoders.qwen3vl; rot_pos_emb patch skipped"
+            )
     except Exception:
         pass
 
     try:
         import comfy.text_encoders.qwen35 as qwen35
-        if hasattr(qwen35, "Qwen35VisionTransformer"):
-            targets.append(qwen35.Qwen35VisionTransformer)
+        cls = (
+            getattr(qwen35, "Qwen35VisionModel", None)
+            or getattr(qwen35, "Qwen35VisionTransformer", None)
+        )
+        if cls is not None:
+            targets.append(cls)
+        else:
+            log.warning(
+                "[OmniXPU] Qwen3.5 vision model class not found in "
+                "comfy.text_encoders.qwen35; rot_pos_emb patch skipped"
+            )
     except Exception:
         pass
 
     for cls in targets:
-        if getattr(cls, _VISION_MARKER, False):
+        if cls.__dict__.get(_VISION_MARKER, False):
             continue
 
         def safe_rot_pos_emb(self, grid_thw):
