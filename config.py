@@ -65,6 +65,9 @@ class Config:
         self.int8_patch_cache = (
             master and os.environ.get("OMNIXPU_INT8_PATCH_CACHE", "0") != "0"
         )
+        self.w4a8_encoder = (
+            master and os.environ.get("OMNIXPU_W4A8_ENCODER", "1") != "0"
+        )
         self.kitchen_compat = (
             master and os.environ.get("OMNIXPU_KITCHEN_COMPAT", "1") != "0"
         )

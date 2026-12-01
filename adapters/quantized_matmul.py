@@ -1,8 +1,11 @@
 """Expose available Kitchen INT8 formats to ComfyUI's model eligibility check."""
 from functools import wraps
 import inspect
+import logging
 
 import torch
+
+log = logging.getLogger("ComfyUI-OmniXPU")
 
 _MARKER = '__omnixpu_quantized_formats_original__'
 _INT8_OPERATIONS = (
@@ -30,11 +33,19 @@ def _wrap(original, default_device, registry, backend_error, packed_w4_available
             disabled.discard('int8_tensorwise')
         if packed_w4_available():
             try:
-                w4_native = registry.get_capable_backend('w4a8_int8_linear') == 'xpu'
-            except backend_error:
-                w4_native = False
-            if w4_native:
+                backend = registry.get_capable_backend('w4a8_int8_linear')
+            except backend_error as error:
+                backend = f'error:{error}'
+            # asym_w4a8_int8 stays disabled unless the XPU backend really owns the
+            # kernel; the reason is logged once because a silent fallback to the
+            # eager dequantizer costs 4x the weight bytes and looks like an OOM.
+            if backend == 'xpu':
                 disabled.discard('asym_w4a8_int8')
+            log.info(
+                "[OmniXPU] W4A8 format %s (w4a8_int8_linear backend=%r)",
+                "enabled" if 'asym_w4a8_int8' not in disabled else "disabled",
+                backend,
+            )
         return disabled
 
     setattr(disabled_formats, _MARKER, original)
