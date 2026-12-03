@@ -1,8 +1,11 @@
 """Expose available Kitchen INT8 formats to ComfyUI's model eligibility check."""
 from functools import wraps
 import inspect
+import logging
 
 import torch
+
+log = logging.getLogger("ComfyUI-OmniXPU")
 
 _MARKER = '__omnixpu_quantized_formats_original__'
 _INT8_OPERATIONS = (
@@ -13,8 +16,11 @@ _INT8_OPERATIONS = (
 
 
 def _wrap(original, default_device, registry, backend_error, packed_w4_available=lambda: False):
+    logged_w4a8_state = None
+
     @wraps(original)
     def disabled_formats(device=None):
+        nonlocal logged_w4a8_state
         disabled = set(original(device))
         target = default_device() if device is None else torch.device(device)
         if target.type != 'xpu' or not registry.is_available('xpu'):
@@ -30,11 +36,19 @@ def _wrap(original, default_device, registry, backend_error, packed_w4_available
             disabled.discard('int8_tensorwise')
         if packed_w4_available():
             try:
-                w4_native = registry.get_capable_backend('w4a8_int8_linear') == 'xpu'
-            except backend_error:
-                w4_native = False
-            if w4_native:
+                backend = registry.get_capable_backend('w4a8_int8_linear')
+            except backend_error as error:
+                backend = f'error:{error}'
+            if backend == 'xpu':
                 disabled.discard('asym_w4a8_int8')
+            state = ('asym_w4a8_int8' not in disabled, backend)
+            if state != logged_w4a8_state:
+                logged_w4a8_state = state
+                log.info(
+                    "[OmniXPU] W4A8 format %s (w4a8_int8_linear backend=%r)",
+                    "enabled" if state[0] else "disabled",
+                    backend,
+                )
         return disabled
 
     setattr(disabled_formats, _MARKER, original)

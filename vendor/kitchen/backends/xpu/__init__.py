@@ -14,8 +14,11 @@ from comfy_kitchen.constraints import (
 )
 from comfy_kitchen.registry import registry
 
-from .w4a8_int8 import native_call_rule as _w4a8_native_call_rule
-from .w4a8_int8 import w4a8_int8_linear
+from .w4a8_int8 import (
+    dequantize_w4a8_int8_weight,
+    native_call_rule as _w4a8_native_call_rule,
+    w4a8_int8_linear,
+)
 
 __all__ = [
     "sol_attn",
@@ -38,6 +41,7 @@ __all__ = [
     "dequantize_int8_convrot_weight_dtype",
     "dequantize_int8_simple",
     "dequantize_int8_simple_dtype",
+    "dequantize_w4a8_int8_weight",
     "int8_linear",
     "int8_linear_modulated",
     "int8_linear_rms_modulated",
@@ -994,6 +998,26 @@ def _build_constraints() -> dict[str, FunctionConstraints]:
             default_devices=xpu,
             call_rules=(_w4a8_native_call_rule,),
         )
+    # Safe XPU dequantization avoids PyTorch 2.15 DG2 2D indexing crashes
+    # (codebook[quantized] -> UR_RESULT_ERROR_OUT_OF_RESOURCES) when a caller
+    # legitimately dequantizes W4A8 weights (LoRA, full_precision_matrix_mult,
+    # asymmetric correction).
+    capabilities["dequantize_w4a8_int8_weight"] = FunctionConstraints(
+        params={
+            "qdata": int8_2d,
+            "s_rel": ParamConstraint(
+                dtypes=frozenset({torch.float32, torch.float8_e4m3fn}),
+                shape_rules=(ExactDims(2),),
+            ),
+            "s_channel": ParamConstraint(dtypes=floats, shape_rules=(ExactDims(1),)),
+            "codebook": ParamConstraint(dtypes=floats, shape_rules=(ExactDims(1),)),
+            "correction": ParamConstraint(dtypes=floats),
+            "group_size": ParamConstraint(dtypes=frozenset({int})),
+            "convrot_groupsize": ParamConstraint(dtypes=frozenset({int})),
+            "output_dtype": ParamConstraint(dtypes=floats),
+        },
+        default_devices=xpu,
+    )
     if _SVDQ_AVAILABLE:
         capabilities.update(
             {

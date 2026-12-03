@@ -8,8 +8,12 @@ import torch
 
 from comfy_kitchen.allocation import allocation_context
 from comfy_kitchen.backends._activations import apply_input_act, apply_residual
-from comfy_kitchen.backends.eager.quantization import quantize_and_rotate_rowwise
+from comfy_kitchen.backends.eager.quantization import (
+    quantize_and_rotate_rowwise,
+    rotate_int8_convrot_weight,
+)
 from comfy_kitchen.backends.eager.w4a8_int8 import (
+    _dequantize_w4a8_int8_weight_from_int8,
     _unpack_codes,
     _w4a8_geometry,
     validate_w4a8_operands,
@@ -38,6 +42,29 @@ def _dequant_int4_grouped_to_int8_xpu(
         values = quantized.float() - float(1 << (bits - 1))
     values = values.view(n, groups, group_size) * s_rel.float().unsqueeze(-1)
     return values.view(n, k).round().clamp_(-127, 127).to(torch.int8)
+
+
+def dequantize_w4a8_int8_weight(
+    qdata: torch.Tensor,
+    s_rel: torch.Tensor,
+    s_channel: torch.Tensor,
+    codebook: torch.Tensor | None = None,
+    correction: torch.Tensor | None = None,
+    group_size: int = 16,
+    convrot_groupsize: int = 256,
+    output_dtype: torch.dtype = torch.bfloat16,
+) -> torch.Tensor:
+    """Decode grouped W4A8/W6A8 storage into its physical [N, K] weight safely on XPU."""
+    validate_w4a8_operands(
+        qdata, s_rel, s_channel, codebook, correction, group_size, convrot_groupsize,
+    )
+    int8_weight = _dequant_int4_grouped_to_int8_xpu(
+        qdata, s_rel, codebook, group_size,
+    )
+    weight_rotated = _dequantize_w4a8_int8_weight_from_int8(
+        int8_weight, s_channel, correction, group_size, output_dtype,
+    )
+    return rotate_int8_convrot_weight(weight_rotated, convrot_groupsize).to(output_dtype)
 
 
 def native_call_rule(kwargs):

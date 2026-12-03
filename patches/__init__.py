@@ -177,6 +177,13 @@ COMPONENTS = (
         "adapters/int8_direct_cast.py",
     ),
     Component(
+        "a770_w4a8_encoder",
+        "w4a8_encoder",
+        "adapter",
+        "A770 compatibility",
+        "adapters/w4a8_encoder.py",
+    ),
+    Component(
         "legacy_interpolate_fix",
         "interpolate_fix",
         "legacy_fix",
